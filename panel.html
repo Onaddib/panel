@@ -84,9 +84,15 @@
   #detayGrafik { width: 90vw; height: 25vh; }
   .satir { display: flex; gap: 2vmin; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 2.6vmin; }
   .satir input { background: #8883; border: 1px solid #8886; border-radius: 1vmin; padding: 1vmin; width: 14em; user-select: text; -webkit-user-select: text; }
-  #gece { background: #000; color: #5a6072; z-index: 7; }
-  #geceSaat { font-size: 30vmin; font-weight: 300; line-height: 1; }
-  #geceAlt { font-size: 4vmin; }
+  /* uyku ekranı: sıcak ve sönük tonlar, parlak renk yok */
+  #gece { background: #000; color: #6e665b; z-index: 7; }
+  #geceKutu { display: flex; flex-direction: column; align-items: center; transition: opacity 1.5s; }
+  #geceSaat { font-size: 24vmin; font-weight: 200; line-height: 1; color: #8c8172; font-variant-numeric: tabular-nums; }
+  #geceTarih { font-size: 3vmin; margin-top: 1vmin; }
+  #geceVarlik { font-size: 5vmin; font-weight: 300; margin-top: 7vmin; color: #857b6d; } #geceVarlik small { font-size: 2.8vmin; margin-left: 1.6vmin; }
+  #geceListe { display: flex; gap: 5vw; margin-top: 5vmin; }
+  #geceListe div { text-align: center; font-size: min(2.8vmin, 1.9vw); white-space: nowrap; } #geceListe span { display: block; font-size: .8em; margin-bottom: .3em; color: #5d564d; } #geceListe small { display: block; font-size: .8em; margin-top: .3em; }
+  #gece .artti { color: #6b7a64; } #gece .dustu { color: #8a675b; }
   #alarm { z-index: 8; background: #7a1020; color: #fff; font-size: 7vmin; font-weight: 700; }
   #alarm.acik { animation: yanSon 1s infinite alternate; }
   @keyframes yanSon { to { background: #d9822b; } }
@@ -256,7 +262,7 @@
   </form>
   <div id="vMesaj"></div>
 </div>
-<div id="gece" class="katman"><div id="geceSaat"></div><div id="geceAlt"></div></div>
+<div id="gece" class="katman"><div id="geceKutu"><div id="geceSaat"></div><div id="geceTarih"></div><div id="geceVarlik"></div><div id="geceListe"></div></div></div>
 <div id="alarm" class="katman"></div>
 <input type="file" id="fotoSec" accept="image/*" multiple hidden>
 
@@ -290,7 +296,7 @@ const AYAR = {
     "Su içmeyi unutma",
     "Kısa bir mola ver, uzağa bak",
   ],
-  gece: { basla: 0, bitis: 7 },  // bu saatler arasında sade gece saati
+  gece: { basla: 0, bitis: 7, bekleDk: 60 },  // bu saatler arasında, son dokunuştan bekleDk dakika sonra uyku ekranı
 };
 // =====================================================================
 
@@ -549,7 +555,7 @@ function araAc(icerik, foto) {
   araZaman = setTimeout(araKapat, AYAR.araSureSn * 1000);
 }
 function araGoster() {
-  if (geceMi() || $("detay").classList.contains("acik") || $("vEkran").classList.contains("acik")) return;
+  if ($("gece").classList.contains("acik") || $("detay").classList.contains("acik") || $("vEkran").classList.contains("acik")) return;
   if (fotolar.length && araSayac++ % 2 === 0) return fotoGoster();
   for (let i = 0; i < ekranlar.length; i++) {
     const veri = ekranlar[ekranSirasi++ % ekranlar.length]();
@@ -644,25 +650,38 @@ function basiliTut(el, is) {
 basiliTut($("saat"), () => $("fotoSec").click());
 basiliTut($("tarih"), () => { if (fotolar.length) $("fotoSil").onclick(); });
 
-// ---- gece saati ----
-let geceErtele = 0;
+// ---- uyku ekranı ----
+// uykudayken panel kendini yenilerse bir saat daha parlamasın diye durum saklanır
+let sonDokunma = oku("uykuda", false) ? 0 : Date.now(), geceDakika = "";
+const uykuYaz = d => { if (oku("uykuda", false) !== d) sakla("uykuda", d); };
+for (const o of ["pointerdown", "keydown"]) document.addEventListener(o, () => { sonDokunma = Date.now(); }, true);
 function geceMi(d = new Date()) {
   const s = d.getHours(), { basla, bitis } = AYAR.gece;
   return basla <= bitis ? s >= basla && s < bitis : s >= basla || s < bitis;
 }
+const GECE_LISTE = ["BIST:XU100", "SP:SPX", "FX_IDC:USDTRY", "TVC:GOLD"];
 function geceGuncelle(d) {
-  const acik = geceMi(d) && Date.now() > geceErtele && !$("vEkran").classList.contains("acik");
+  const acik = geceMi(d) && Date.now() - sonDokunma >= AYAR.gece.bekleDk * 60000 && !["vEkran", "detay", "alarm"].some(i => $(i).classList.contains("acik"));
   $("gece").classList.toggle("acik", acik);
-  if (!acik) return;
-  araKapat();
+  uykuYaz(acik);
+  if (!acik) { geceDakika = ""; return; }
+  const veri = GECE_LISTE.map(k => kutular.find(b => b.sembol === k)).filter(b => b && b.v), m = d.getMinutes();
+  const anahtar = m + "/" + veri.length + "/" + !!btcSimdi + "/" + ($("varlikToplam").textContent === "—");
+  if (anahtar === geceDakika) return;     // dakikada bir değişir, göz yormaz
+  geceDakika = anahtar; araKapat();
+  const oge = (ad, sinif, metin) => { const e = document.createElement(ad); e.className = sinif; e.textContent = metin; return e; };
+  const oran = p => oge("small", p >= 0 ? "artti" : "dustu", yuzde(p));
   $("geceSaat").textContent = d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
-  $("geceAlt").textContent = d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" }) +
-    (btcSimdi ? "  ·  ₿ $" + bicim(btcSimdi, 0) : "");
-  // ekran yanmasın diye saat her dakika biraz yer değiştirir
-  const m = d.getMinutes();
-  $("geceSaat").style.transform = $("geceAlt").style.transform = `translate(${(m % 7 - 3) * 2}vmin, ${(m % 5 - 2) * 3}vmin)`;
+  $("geceTarih").textContent = d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" });
+  const toplam = $("varlikToplam").textContent, gun = $("vGun").textContent;
+  $("geceVarlik").replaceChildren(...(toplam === "—" ? [] : [toplam, oge("small", gun.startsWith("▼") ? "dustu" : "artti", gun)]));
+  const l = veri.map(b => [b.ad, birimiyle(b.sembol, bicim(b.v.close, b.ondalik)), Date.now() - b.zaman < 200000 ? b.v.change : null]);
+  if (btcSimdi) l.unshift(["Bitcoin", "$" + bicim(btcSimdi, 0), Date.now() - btcSon < 30000 ? btcYzd : null]);
+  $("geceListe").replaceChildren(...l.map(([ad, deger, p]) => { const k = oge("div", "", ""); k.append(oge("span", "", ad), deger); if (typeof p === "number") k.append(oran(p)); return k; }));
+  // ekran yanmasın diye içerik her dakika biraz yer değiştirir
+  $("geceKutu").style.transform = `translate(${(m % 7 - 3) * 1.2}vmin, ${(m % 5 - 2) * 1.8}vmin)`;
 }
-$("gece").onclick = () => { geceErtele = Date.now() + 60000; geceGuncelle(new Date()); };
+$("gece").onclick = e => { e.stopPropagation(); sonDokunma = Date.now(); geceGuncelle(new Date()); };
 
 // ---- temalar ----
 const TEMALAR = ["lacivert", "siyah", "acik", "oto"];
@@ -928,6 +947,7 @@ function izdus(boy, en) {           // küre üzerindeki yeri ekrana çevirir
 }
 function kureCiz(t) {
   requestAnimationFrame(kureCiz);
+  if ($("gece").classList.contains("acik")) return;   // uykuda boşuna çizilmesin
   if (t - sonKare < (tutan || hedefte || Math.abs(hizX - KENDI_HIZI) > .01 ? 15 : 40)) return;   // elle çevirirken akıcı, yoksa ~25 kare
   const gecen = Math.min(t - sonKare, 200); sonKare = t;
   if (document.querySelector(".katman.acik")) return;   // üstü kapalıyken çizme
