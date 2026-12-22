@@ -174,11 +174,6 @@
   #btcSatir #btcYuzde { font-size: min(2.2vmin, 1.5vw); align-self: auto; }
   #btcTl { font-size: min(2.2vmin, 1.5vw); }
   #korku { display: flex; align-items: center; gap: .8vmin; }
-  #btc { position: relative; } #btc .ad #kartIsaret { font-size: .85em; width: 1.75em; height: 1.75em; }
-  #btc.degisti > * { animation: belir .6s; }
-  #grafikNot { position: absolute; left: 0; right: 0; top: 62%; text-align: center; font-size: min(2vmin, 1.3vw); color: #8a93a6; pointer-events: none; }
-  #kartNokta { display: flex; align-items: center; gap: .45em; } #kartNokta i { width: .4em; height: .4em; border-radius: 50%; background: #8a93a655; }
-  #kartNokta i.simdi { background: #8a93a6; }
   #btcSinir { white-space: nowrap; }
   #korku[hidden] { display: none; }
   #korkuAd { font-size: min(1.9vmin, 1.3vw); }
@@ -205,7 +200,7 @@
       <div id="vDagilim"></div><div id="vAciklama"></div>
     </section>
     <section class="kart" id="btc">
-      <div class="ad"><span><b id="kartIsaret">₿</b><span id="kartAd">Bitcoin · USDT</span></span>
+      <div class="ad"><span><b>₿</b>Bitcoin · USDT</span>
         <span id="korku" hidden><span id="korkuAd"></span><svg viewBox="0 0 100 58">
           <path d="M10 52 A40 40 0 0 1 90 52" stroke="#8884"/><path id="korkuYay" d="M10 52 A40 40 0 0 1 90 52" pathLength="100"/>
           <text id="korkuSayi" x="50" y="53" text-anchor="middle"></text></svg></span></div>
@@ -217,8 +212,7 @@
         <polygon id="alan" fill="url(#dolgu)"/>
         <polyline id="cizgi" fill="none" stroke-width="2" vector-effect="non-scaling-stroke"/>
       </svg>
-      <div id="grafikNot"></div>
-      <div id="btcSinir"><span id="btcDusuk"></span><span id="kartNokta"><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="btcYuksek"></span></div>
+      <div id="btcSinir"><span id="btcDusuk"></span><span id="btcYuksek"></span></div>
     </section>
     </div>
     <section class="kart" id="liste">
@@ -335,99 +329,34 @@ function btcYaz(fiyat, p) {
   btcSon = Date.now(); btcYzd = p; btcSimdi = fiyat;
   alarmKontrol("Bitcoin", fiyat);
   if (gecmis.length) gecmis[gecmis.length - 1] = fiyat;
-  if (kart === KARTLAR[0]) kartCiz();
-}
-
-// ---- sol alttaki kart: ürünler sırayla döner ----
-const KART_SN = 20;
-const KARTLAR = [
-  { ad: "Bitcoin", kod: "BTC", isaret: "₿", renk: "#f7931a" },
-  { ad: "Ethereum", kod: "ETH", isaret: "Ξ", renk: "#627eea" },
-  { ad: "Solana", kod: "SOL", isaret: "S", renk: "#9945ff" },
-  { ad: "Ons Altın", sembol: "TVC:GOLD", seri: "PAXG", isaret: "Au", renk: "#c9971c" },
-  { ad: "BIST 100", sembol: "BIST:XU100", isaret: "B", renk: "#d6323f" },
-  { ad: "S&P 500", sembol: "SP:SPX", isaret: "S", renk: "#2f6fe0" },
-];
-let kart = KARTLAR[0];
-const kisaSeri = {};                      // son 24 saat, 15 dakikalık: kod -> değerler
-const izler = oku("izler", {});           // endekslerin bu cihazda biriken günü: sembol -> { gun, n: [[zaman, değer]] }
-async function kisaAl() {
-  for (const kod of ["ETH", "SOL", "PAXG"]) try {
-    const x = await al(BINANCE + "klines?symbol=" + kod + "USDT&interval=15m&limit=96");
-    if (x.length) kisaSeri[kod] = x.map(y => +y[4]);
-  } catch {}
   kartCiz();
 }
-function izKaydet() {                     // kaynak endeks geçmişi vermiyor; borsa açıkken gelen fiyatlar saklanır
-  for (const k of KARTLAR) {
-    const b = k.sembol && !k.seri && kutular.find(x => x.sembol === k.sembol), v = b && b.v;
-    if (!v || !v.time) continue;
-    let iz = izler[k.sembol];
-    if (v.current_session === "market") {
-      if (!iz || iz.gun !== v.time) iz = izler[k.sembol] = { gun: v.time, n: Date.now() - v.time * 1000 < 1800000 ? [[v.time * 1000, v.open]] : [] };   // geç açıldıysa kayıt o andan başlar
-      const son = iz.n[iz.n.length - 1];
-      if (iz.n.length < 2 || Date.now() - iz.n[iz.n.length - 2][0] >= 240000) iz.n.push([Date.now(), v.close]);
-      else { son[0] = Date.now(); son[1] = v.close; }
-    } else if (iz && iz.gun === v.time && iz.n.length > 1) iz.n[iz.n.length - 1][1] = v.close;   // kapanış fiyatı
-  }
-  sakla("izler", izler);
-}
-function kartVeri(k) {                    // { fiyat, p, metin, alt, n: [[x, değer]], dusuk, yuksek, taze } ya da null
-  const sirali = l => l.map((v, i) => [i, v]), dolar = n => "$" + bicim(n, n < 1000 ? 2 : 0);
-  const usd = kutuVeri("FX_IDC:USDTRY"), tl = f => usd ? "≈ " + bicim(f * usd.close, 0) + " TL" : "";
-  if (k.kod) {
-    const btc = k.kod === "BTC", f = btc ? btcSimdi && { fiyat: btcSimdi, p: btcYzd, zaman: btcSon } : fiyatlar[k.kod];
-    if (!f) return null;
-    const l = (btc ? gecmis : kisaSeri[k.kod] || []).slice(); if (l.length) l[l.length - 1] = f.fiyat;
-    return { fiyat: f.fiyat, p: f.p, metin: dolar(f.fiyat), alt: btc && btcTl ? btcTl : tl(f.fiyat), n: sirali(l), yaz: dolar,
-      dusuk: l.length ? Math.min(...l) : null, yuksek: l.length ? Math.max(...l) : null, taze: Date.now() - f.zaman < (btc ? 30000 : 200000) };
-  }
-  const b = kutular.find(x => x.sembol === k.sembol), v = b && b.v;
-  if (!v) return null;
-  let n = [];
-  if (k.seri) {                           // altının gün içi çizgisi PAXG'den (1 ons altına bağlı), son değer ons fiyatı
-    const l = kisaSeri[k.seri] || [], c = l.length ? v.close / l[l.length - 1] : 1; n = sirali(l.map(x => x * c));
-  } else if (izler[k.sembol] && izler[k.sembol].n.length > 3) n = izler[k.sembol].n;
-  const taze = Date.now() - b.zaman < 200000, acik = v.current_session === "market", yazB = x => birimiyle(k.sembol, bicim(x, b.ondalik));
-  return { fiyat: v.close, p: v.change, metin: yazB(v.close), alt: k.seri ? tl(v.close) : !taze ? "" : acik ? "Borsa açık" : "Borsa kapalı", n, yaz: yazB,
-    dusuk: v.low, yuksek: v.high, taze, bos: k.seri ? "" : acik ? "Grafik birikiyor" : "Grafik borsa açıkken birikir" };
+
+// ---- sol alttaki Bitcoin kartı ----
+const dolar = n => "$" + bicim(n, 0);
+function kartVeri() {                     // { fiyat, p, n: [[x, değer]], dusuk, yuksek, taze } ya da null
+  if (!btcSimdi) return null;
+  return { fiyat: btcSimdi, p: btcYzd, n: gecmis.map((v, i) => [i, v]), taze: Date.now() - btcSon < 30000,
+    dusuk: gecmis.length ? Math.min(...gecmis) : null, yuksek: gecmis.length ? Math.max(...gecmis) : null };
 }
 function cizgiNoktalari(n) {
   const d = n.map(x => x[1]), enAz = Math.min(...d), aralik = (Math.max(...d) - enAz) || 1, bas = n[0][0], en = (n[n.length - 1][0] - bas) || 1;
   return n.map(([x, y]) => ((x - bas) / en * 100).toFixed(2) + "," + (96 - (y - enAz) / aralik * 92).toFixed(2)).join(" ");
 }
 function kartCiz() {
-  const v = kartVeri(kart);
-  $("kartIsaret").textContent = kart.isaret; $("kartIsaret").style.background = kart.renk;
-  $("kartAd").textContent = kart.ad + (kart.kod ? " · USDT" : "");
-  $("korku").style.visibility = kart.kod ? "" : "hidden";     // korku endeksi yalnızca kriptoyla ilgili
-  [...$("kartNokta").children].forEach((d, i) => d.classList.toggle("simdi", KARTLAR[i] === kart));
+  const v = kartVeri();
   $("btc").classList.toggle("eski", !v || !v.taze);
   if (!v) return;
-  yaz($("btcFiyat"), v.metin, +v.fiyat.toPrecision(6));
+  yaz($("btcFiyat"), dolar(v.fiyat), +v.fiyat.toPrecision(6));
   $("btc").classList.toggle("yukari", v.p >= 0); $("btc").classList.toggle("asagi", v.p < 0);
   $("btcYuzde").textContent = yuzde(v.p); $("btcYuzde").className = renk(v.p);
-  $("btcTl").textContent = v.alt;
+  $("btcTl").textContent = btcTl;
   const dolu = v.n.length > 1, c = v.p >= 0 ? "#2ecc85" : "#ff5c6c", noktalar = dolu ? cizgiNoktalari(v.n) : "";
   $("cizgi").setAttribute("points", noktalar); $("cizgi").setAttribute("stroke", c);
   $("alan").setAttribute("points", dolu ? "0,100 " + noktalar + " 100,100" : "");
   $("d1").setAttribute("stop-color", c); $("d2").setAttribute("stop-color", c);
-  $("grafikNot").textContent = dolu ? "" : v.bos || "";
-  $("btcDusuk").textContent = v.dusuk == null ? "" : "En düşük " + v.yaz(v.dusuk);
-  $("btcYuksek").textContent = v.yuksek == null ? "" : "En yüksek " + v.yaz(v.yuksek);
-}
-function kartDegis() {                    // fiyatı henüz gelmemiş olanı atlar
-  let i = KARTLAR.indexOf(kart);
-  for (let n = 0; n < KARTLAR.length; n++) {
-    i = (i + 1) % KARTLAR.length;
-    if (kartVeri(KARTLAR[i])) break;
-  }
-  if (KARTLAR[i] === kart) return;
-  kart = KARTLAR[i];
-  delete $("btcFiyat").dataset.deger;     // ürün değişimi fiyat hareketi gibi yanıp sönmesin
-  $("btcFiyat").className = "";
-  $("btc").classList.remove("degisti"); void $("btc").offsetWidth; $("btc").classList.add("degisti");
-  kartCiz();
+  $("btcDusuk").textContent = v.dusuk == null ? "" : "En düşük " + dolar(v.dusuk);
+  $("btcYuksek").textContent = v.yuksek == null ? "" : "En yüksek " + dolar(v.yuksek);
 }
 const BINANCE = "https://data-api.binance.vision/api/v3/";
 async function gecmisAl() {
@@ -509,7 +438,7 @@ async function endeksTur() {
     if (!Object.keys(veri).length) throw new Error("boş");
     dagit(veri, Date.now());
     for (const b of kutular) if (veri[b.sembol]) alarmKontrol(b.ad, b.v.close);
-    hata = 0; bekle = 30000; izKaydet();
+    hata = 0; bekle = 30000;
     sakla("sonFiyat", { zaman: Date.now(), veri, kripto: Object.fromEntries(Object.entries(fiyatlar).filter(([k]) => kripto(k))) });
     durumGuncelle(); varlikCiz(); portfoyCiz(); merkezYaz();
   } catch { bekle = Math.min(10000 * 2 ** hata++, 300000); }
@@ -752,8 +681,8 @@ $("temaDugme").onclick = () => {
 // ---- büyük görünüm ve fiyat alarmı ----
 var alarmlar = oku("alarmlar", []).map(a => a.ad === "Ons Altın $" ? { ...a, ad: "Ons Altın" } : a);   // eski ad
 let secili = null, detayZaman;
-const guncel = ad => KARTLAR.some(k => k.kod && k.ad === ad)
-  ? (v => v && { fiyat: v.fiyat, p: v.p, ondalik: v.fiyat < 1000 ? 2 : 0, taze: v.taze })(kartVeri(KARTLAR.find(k => k.ad === ad)))
+const guncel = ad => ad === "Bitcoin"
+  ? { fiyat: btcSimdi, p: btcYzd, ondalik: 0, taze: Date.now() - btcSon < 30000 }
   : (b => b && b.v && { fiyat: b.v.close, p: b.v.change, ondalik: b.ondalik, sembol: b.sembol, v: b.v, taze: Date.now() - b.zaman < 200000 })(kutular.find(b => b.ad === ad));
 function detayCiz() {
   if (!secili) return;
@@ -763,14 +692,14 @@ function detayCiz() {
   $("detayFiyat").style.opacity = g && g.taze ? 1 : .4;
   $("detayYuzde").textContent = g && g.fiyat ? yuzde(g.p) : "";
   $("detayYuzde").className = g ? renk(g.p) : "";
-  const urun = KARTLAR.find(k => k.ad === secili), kv = urun && kartVeri(urun), cizgi = kv && kv.n.length > 1;
+  const btc = secili === "Bitcoin", kv = btc && kartVeri(), cizgi = kv && kv.n.length > 1;
   $("detayGrafik").style.display = cizgi ? "" : "none";
   if (cizgi) {
     const c = $("detayGrafik").firstElementChild;
     c.setAttribute("points", cizgiNoktalari(kv.n)); c.setAttribute("stroke", kv.p >= 0 ? "#2ecc85" : "#ff5c6c");
   }
   const v = g && g.v, yaz2 = n => typeof n === "number" ? bicim(n, g.ondalik) : "—";
-  $("detayBilgi").textContent = urun && urun.kod ? (kv && kv.dusuk != null ? "En düşük " + kv.yaz(kv.dusuk) + "  ·  En yüksek " + kv.yaz(kv.yuksek) : "") +
+  $("detayBilgi").textContent = btc ? (kv && kv.dusuk != null ? "En düşük " + dolar(kv.dusuk) + "  ·  En yüksek " + dolar(kv.yuksek) : "") +
       (korku ? `\nKorku ve açgözlülük endeksi: ${korku.deger}/100 (${korkuAdi(korku.deger)[0]})${korku.dun == null ? "" : ", dün " + korku.dun}  ·  kaynak: alternative.me` : "")
     : v ? `Açılış ${yaz2(v.open)}  ·  En düşük ${yaz2(v.low)}  ·  En yüksek ${yaz2(v.high)}` : "";
 }
@@ -791,7 +720,7 @@ function detayAc(ad) {
   $("detay").classList.add("acik");
   detayBeklet();
 }
-$("btc").onclick = () => detayAc(kart.ad);
+$("btc").onclick = () => detayAc("Bitcoin");
 // portföy grafiğine dokununca ısı haritası; 1 dakika ya da dokunana kadar açık kalır
 for (const i of ["vGrafik", "vDagilim", "vAciklama"]) $(i).addEventListener("click", e => {
   const v = isiVerisi();
@@ -1089,13 +1018,8 @@ async function hisseTek(kod) {
   if (!v) throw new Error("yok");
   hisseIsle(kod, v, Date.now());
 }
-async function kriptoAl() {               // portföydekiler ve dönen karttakiler
-  const kodlar = new Set([...AYAR.varliklar.map(([k]) => k).filter(kripto), "ETH", "SOL"]);
-  for (const kod of kodlar) try {
-    await kriptoTek(kod);
-    const k = KARTLAR.find(x => x.kod === kod);
-    if (k && kod !== "BTC") alarmKontrol(k.ad, fiyatlar[kod].fiyat);
-  } catch {}
+async function kriptoAl() {
+  for (const [kod] of AYAR.varliklar.filter(([k]) => kripto(k))) try { await kriptoTek(kod); } catch {}
 }
 const kutuVeri = sembol => {
   const b = kutular.find(k => k.sembol === sembol);
@@ -1162,7 +1086,6 @@ async function seriAl(yalnizEksik) {
 function eksikTamamla() {                 // açılışta gelemeyen ne varsa yeniden ister
   if (seriKodlari().some(seriEski)) seriAl(true).then(varlikCiz);
   if (gecmis.length < 2) gecmisAl();
-  if (Object.keys(kisaSeri).length < 3) kisaAl();
   if (!hava) havaAl();
   if (!korku) korkuAl();
 }
@@ -1393,8 +1316,6 @@ setInterval(durumGuncelle, 3000);
 setInterval(endeksTur, 2000);
 setInterval(eksikTamamla, 20000);
 setInterval(btcTlAl, 15000);
-kisaAl(); setInterval(kisaAl, 5 * 60000);
-setInterval(kartDegis, KART_SN * 1000);
 setInterval(() => { if (Date.now() - btcSon > 10000) btcYedek(); }, 10000);
 setInterval(gecmisAl, 5 * 60000);
 setInterval(havaAl, 15 * 60000);
